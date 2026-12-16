@@ -184,13 +184,13 @@ export function formatCountLine(options: {
   total?: number;
 }): string {
   const { label, count, total } = options;
-  if (total !== undefined && total > count) {
-    return `count: ${count} of ${total} total`;
-  }
   if (count === 0) {
     return `${label}: 0 found`;
   }
-  return `count: ${count}`;
+  if (total !== undefined && total > count) {
+    return `${label}: ${count} of ${total} total`;
+  }
+  return `${label}: ${count}`;
 }
 
 function formatRelativeTime(iso: string | null | undefined): string {
