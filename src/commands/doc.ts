@@ -20,6 +20,7 @@ import {
   renderHelp,
   renderList,
   renderOutput,
+  focusedSubHelp,
   truncateText,
   type FieldDef,
 } from "../toon.js";
@@ -70,8 +71,24 @@ export const DOC_FLAGS: Record<string, readonly string[]> = {
   suggestions: [],
 };
 
+const DOC_USAGE: Record<string, string> = {
+  list: "[query]",
+  view: "<id>",
+  content: "<id>",
+  upload: "<file>",
+  update: "<id>",
+  delete: "<id>",
+  download: "<id>",
+  notes: "<id>",
+  "add-note": "<id>",
+  "delete-note": "<id>",
+  metadata: "<id>",
+  history: "<id>",
+  suggestions: "<id>",
+};
+
 export const DOC_HELP = `usage: paperless-axi doc <subcommand> [args] [flags]
-subcommands[12]:
+subcommands[13]:
   list [query], view <id>, content <id>, upload <file>, update <id>, delete <id>, download <id>, notes <id>, add-note <id>, delete-note <id>, metadata <id>, history <id>, suggestions <id>
 flags{list}:
   --limit <n> (default 25), --query <text>, --text <words>, --title <text>, --tag <id|name> (repeatable), --correspondent <id|name>, --type <id|name>, --ordering <field> (default -created), --fields <a,b> (extra columns)
@@ -773,7 +790,9 @@ export async function docCommand(args: string[]): Promise<string> {
   }
 
   const rest = args.slice(1);
-  if (rest.includes("--help") || rest.includes("-h")) return DOC_HELP;
+  if (rest.includes("--help") || rest.includes("-h")) {
+    return focusedSubHelp(DOC_HELP, "doc", sub, DOC_USAGE[sub] ?? "");
+  }
   rejectUnknownFlags(rest, known, "doc", sub);
 
   const client = getClient();

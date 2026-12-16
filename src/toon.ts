@@ -210,3 +210,28 @@ function formatRelativeTime(iso: string | null | undefined): string {
   if (diffMon < 12) return `${diffMon}mo ago`;
   return `${Math.floor(diffMon / 12)}y ago`;
 }
+
+/** Extract one subcommand's flag block from a full command help text. */
+export function focusedSubHelp(
+  fullHelp: string,
+  command: string,
+  sub: string,
+  usageArgs = "",
+): string {
+  const lines = fullHelp.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`flags{${sub}}:`));
+  const flagLines: string[] = [];
+  if (start !== -1) {
+    for (let i = start; i < lines.length; i++) {
+      const line = lines[i];
+      if (i > start && !line.startsWith(" ")) break;
+      flagLines.push(line);
+    }
+  }
+  const usageSuffix = usageArgs ? ` ${usageArgs}` : "";
+  return [
+    `usage: paperless-axi ${command} ${sub}${usageSuffix} [flags]`,
+    ...(flagLines.length > 0 ? flagLines : ["flags: (none)"]),
+    `Run \`paperless-axi ${command} --help\` for all subcommands`,
+  ].join("\n");
+}
