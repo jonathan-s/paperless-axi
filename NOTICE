@@ -1,0 +1,12 @@
+paperless-axi borrows design and adapted code from two upstream projects:
+
+- gh-axi (https://github.com/kunchenguid/gh-axi), MIT License,
+  Copyright (c) 2026 Kun Chen.
+  Used for the AXI CLI conventions: flag parsing and unknown-flag rejection
+  helpers, TOON field-extraction/render helpers, error formatting, skill stub
+  generation, and the overall command-module layout.
+
+- paperless-ngx-mcp (https://github.com/cubinet-code/paperless-ngx-mcp),
+  ISC License, Copyright (c) 2024 Baruch Odem, Copyright (c) 2026 Oliver Fueckert.
+  Used for the Paperless-ngx REST endpoint map, request/response conventions,
+  credential scrubbing, hard request deadlines, and API client shape.
