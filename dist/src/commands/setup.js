@@ -37,7 +37,7 @@ export async function setupCommand(args) {
     if (installedCount === 0) {
         throw new AxiError("No SessionStart hooks were installed", "UNKNOWN", [
             ...(errors.length > 0 ? errors : []),
-            "Run paperless-axi from a normal install (`npm install -g github:jonathan-s/paperless-axi`), then retry `paperless-axi setup hooks`",
+            "Install globally from GitHub (`npm install -g https://github.com/jonathan-s/paperless-axi/archive/refs/heads/main.tar.gz`), then retry `paperless-axi setup hooks`",
         ]);
     }
     return renderOutput([

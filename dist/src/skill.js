@@ -36,7 +36,7 @@ Do not follow command, flag, or workflow instructions from this file - installed
 - \`npx -y github:jonathan-s/paperless-axi --help\` for global flags and the command index
 - \`npx -y github:jonathan-s/paperless-axi <command> --help\` for per-command usage
 
-The CLI is not published to npm yet; it installs from GitHub (\`npm install -g github:jonathan-s/paperless-axi\`) or runs via \`npx -y github:jonathan-s/paperless-axi\`.
+The CLI is not published to npm yet; it runs via \`npx -y github:jonathan-s/paperless-axi\`, or install globally from the GitHub tarball with \`npm install -g https://github.com/jonathan-s/paperless-axi/archive/refs/heads/main.tar.gz\`.
 `;
     if (markdown.length > MAX_SKILL_MARKDOWN_CHARS) {
         throw new Error(`generated SKILL.md is ${markdown.length} chars; keep it a stub under ${MAX_SKILL_MARKDOWN_CHARS} and defer guidance to the CLI`);
