@@ -92,9 +92,11 @@ export function extract(
       case "relativeTime":
         result[outputKey] = formatRelativeTime(item[def.key] as string | null | undefined);
         break;
-      case "boolYesNo":
-        result[outputKey] = item[def.key] ? "yes" : "no";
+      case "boolYesNo": {
+        const val = item[def.key];
+        result[outputKey] = val === undefined || val === null ? null : val ? "yes" : "no";
         break;
+      }
       case "mapEnum": {
         const val = item[def.key];
         if (typeof val === "string" && val !== "" && val in def.map) {

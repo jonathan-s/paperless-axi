@@ -12,10 +12,12 @@ function flagEqualsPrefix(flag: string): string {
 /** Get a flag's value from --flag value or --flag=value without modifying args. */
 export function getFlag(args: string[], name: string): string | undefined {
   const equalsPrefix = flagEqualsPrefix(name);
-  for (let i = 0; i < args.length; i++) {
+  const end = args.indexOf("--");
+  const limit = end === -1 ? args.length : end;
+  for (let i = 0; i < limit; i++) {
     const arg = args[i];
     if (arg === name) {
-      if (i + 1 >= args.length) return undefined;
+      if (i + 1 >= limit) return undefined;
       return args[i + 1];
     }
     if (arg.startsWith(equalsPrefix)) {
@@ -25,43 +27,22 @@ export function getFlag(args: string[], name: string): string | undefined {
   return undefined;
 }
 
-/** Get a flag's value and remove it from args. */
-export function takeFlag(args: string[], flag: string): string | undefined {
-  const equalsPrefix = flagEqualsPrefix(flag);
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === flag) {
-      const val = args[i + 1];
-      args.splice(i, 2);
-      return val;
-    }
-    if (arg.startsWith(equalsPrefix)) {
-      const val = arg.slice(equalsPrefix.length);
-      args.splice(i, 1);
-      return val;
-    }
-  }
-  return undefined;
-}
-
-/** Check if a boolean flag is present. */
-export function hasFlag(args: string[], flag: string): boolean {
-  return args.includes(flag);
-}
-
 /**
  * Check if a boolean flag is present and remove it from args. Value forms
  * (`--flag=true`) are rejected rather than silently ignored.
  */
 export function takeBoolFlag(args: string[], flag: string): boolean {
-  const eq = args.findIndex((a) => a.startsWith(`${flag}=`));
-  if (eq !== -1) {
-    throw new AxiError(
-      `${flag} does not take a value, got "${args[eq]}"`,
-      "VALIDATION_ERROR",
-    );
+  const end = args.indexOf("--");
+  const limit = end === -1 ? args.length : end;
+  for (let i = 0; i < limit; i++) {
+    if (args[i].startsWith(`${flag}=`)) {
+      throw new AxiError(
+        `${flag} does not take a value, got "${args[i]}"`,
+        "VALIDATION_ERROR",
+      );
+    }
   }
-  const idx = args.indexOf(flag);
+  const idx = args.slice(0, limit).indexOf(flag);
   if (idx === -1) return false;
   args.splice(idx, 1);
   return true;
@@ -75,45 +56,49 @@ function requireFlagValue(value: string, flag: string): string {
 }
 
 /**
- * Like takeFlag, but throws VALIDATION_ERROR when the flag is present with a
- * missing or blank value. A following option token (`--source --push`) is
- * treated as a missing value, not consumed as one; use `--flag=value` for a
- * dash-leading value.
+ * Remove a flag value from args, supporting --flag value and --flag=value.
+ * Throws VALIDATION_ERROR when the flag is present with a missing or blank
+ * value, when it is repeated, or when the next token is another flag (use
+ * --flag=value for a dash-leading value). Scanning stops at `--`.
  */
 export function takeRequiredFlag(args: string[], flag: string): string | undefined {
   const equalsPrefix = flagEqualsPrefix(flag);
-  for (let i = 0; i < args.length; i++) {
+  const end = args.indexOf("--");
+  const limit = end === -1 ? args.length : end;
+
+  const matches: number[] = [];
+  for (let i = 0; i < limit; i++) {
     const arg = args[i];
-    if (arg === flag) {
-      const val = args[i + 1];
-      if (val === undefined || val.startsWith("-")) {
-        throw new AxiError(`${flag} requires a value`, "VALIDATION_ERROR");
-      }
-      args.splice(i, 2);
-      return requireFlagValue(val, flag);
-    }
-    if (arg.startsWith(equalsPrefix)) {
-      args.splice(i, 1);
-      return requireFlagValue(arg.slice(equalsPrefix.length), flag);
-    }
+    if (arg === flag || arg.startsWith(equalsPrefix)) matches.push(i);
   }
-  return undefined;
+  if (matches.length === 0) return undefined;
+  if (matches.length > 1) {
+    throw new AxiError(`${flag} may only be given once`, "VALIDATION_ERROR");
+  }
+
+  const i = matches[0];
+  const arg = args[i];
+  if (arg.startsWith(equalsPrefix)) {
+    const value = requireFlagValue(arg.slice(equalsPrefix.length), flag);
+    args.splice(i, 1);
+    return value;
+  }
+  const next = args[i + 1];
+  if (next === undefined || next.startsWith("-")) {
+    throw new AxiError(`${flag} requires a value`, "VALIDATION_ERROR");
+  }
+  args.splice(i, 2);
+  return requireFlagValue(next, flag);
 }
 
-/** Like takeRequiredFlag, but leaves args unchanged. */
-export function getRequiredFlag(args: string[], flag: string): string | undefined {
-  return takeRequiredFlag([...args], flag);
-}
-
-function collectAllFlags(
-  args: string[],
-  flag: string,
-  consume: boolean,
-): string[] {
+function collectAllFlags(args: string[], flag: string, consume: boolean): string[] {
   const result: string[] = [];
   const equalsPrefix = flagEqualsPrefix(flag);
   let i = 0;
-  while (i < args.length) {
+  for (;;) {
+    const end = args.indexOf("--");
+    const limit = end === -1 ? args.length : end;
+    if (i >= limit) break;
     const arg = args[i];
     if (arg === flag) {
       const next = args[i + 1];
@@ -144,21 +129,23 @@ export function takeAllFlags(args: string[], flag: string): string[] {
   return collectAllFlags(args, flag, true);
 }
 
-/** Get the first positional arg (non-flag) starting from startIndex. */
-export function getPositional(args: string[], startIndex = 0): string | undefined {
-  for (let i = startIndex; i < args.length; i++) {
-    if (!args[i].startsWith("-")) return args[i];
-  }
-  return undefined;
-}
-
-/** Remove and return the first positional argument. */
+/** Remove and return the first positional argument, honoring a `--` separator. */
 export function takePositional(args: string[]): string | undefined {
-  for (let i = 0; i < args.length; i++) {
+  const sep = args.indexOf("--");
+  const limit = sep === -1 ? args.length : sep;
+  for (let i = 0; i < limit; i++) {
     if (!args[i].startsWith("-")) {
       const [value] = args.splice(i, 1);
       return value;
     }
+  }
+  if (sep !== -1 && sep + 1 < args.length) {
+    const [value] = args.splice(sep + 1, 1);
+    if (sep + 1 >= args.length) {
+      // No tokens left after `--`; drop the separator itself.
+      args.splice(sep, 1);
+    }
+    return value;
   }
   return undefined;
 }
@@ -175,22 +162,6 @@ export function requireNumber(raw: string | undefined, label: string): number {
   return n;
 }
 
-/** Find the first numeric positional arg, remove it, and return it as a number. */
-export function takeNumber(args: string[], label: string): number {
-  const raw = args.find((a) => /^\d+$/.test(a));
-  if (!raw) throw new AxiError(`Missing ${label} number`, "VALIDATION_ERROR");
-  args.splice(args.indexOf(raw), 1);
-  return Number(raw);
-}
-
-export function parseIntFlag(raw: string, flag: string): number {
-  const n = Number(raw);
-  if (!Number.isInteger(n)) {
-    throw new AxiError(`${flag} requires an integer, got "${raw}"`, "VALIDATION_ERROR");
-  }
-  return n;
-}
-
 export function parseJsonValue(raw: string, flag: string): unknown {
   try {
     return JSON.parse(raw);
@@ -200,9 +171,12 @@ export function parseJsonValue(raw: string, flag: string): unknown {
   }
 }
 
-export function readJsonSource(raw: string, flag: string): unknown {
-  return parseJsonValue(raw, flag);
-}
+const RENAMED_FLAG_HINTS: Record<string, string> = {
+  "--status":
+    "--status applies to `task list`; for documents use --tag, --correspondent, --type or --query",
+  "--json":
+    "use --fields on `doc list`; --json is accepted on resource create/update only",
+};
 
 /**
  * Reject flags in `args` that are not listed in `known`. Positionals and
@@ -230,11 +204,15 @@ export function rejectUnknownFlags(
   if (unknown.length === 0) return;
   const list = unknown.join(", ");
   const valid = [...known].sort().join(", ");
+  const renamed = unknown
+    .map((name) => RENAMED_FLAG_HINTS[name])
+    .filter((hint): hint is string => Boolean(hint));
   throw new AxiError(
     `unknown flag${unknown.length > 1 ? "s" : ""} for paperless-axi ${command} ${sub}: ${list}`,
     "VALIDATION_ERROR",
     [
-      `valid flags for \`paperless-axi ${command} ${sub}\`: ${valid || "none"}`,
+      ...renamed,
+      `valid flags for \`paperless-axi ${command} ${sub}\`: ${valid || "none"} (--help always allowed)`,
       `paperless-axi ${command} ${sub} --help`,
     ],
   );

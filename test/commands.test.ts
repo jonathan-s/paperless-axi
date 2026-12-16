@@ -118,6 +118,60 @@ describe("doc command", () => {
     expect(patch?.body).toEqual({ title: "Renamed", tags: [4, 5, 9] });
   });
 
+  it("rejects --set-tags combined with --add-tag/--remove-tag", async () => {
+    installFetchMock(() => jsonResponse({}, 404));
+    await expect(
+      docCommand(["update", "42", "--set-tags", "a", "--remove-tag", "b"]),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
+  it("reports validation errors before configuration errors", async () => {
+    clearTestEnv();
+    await expect(docCommand(["view"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(taskCommand(["list", "--status", "bogus"])).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+    setTestEnv();
+  });
+
+  it("keeps the resolved correspondent when --fields repeats a base column", async () => {
+    installFetchMock((call) => {
+      const url = new URL(call.url);
+      if (url.pathname === "/api/documents/") {
+        return jsonResponse({
+          count: 1,
+          results: [{ id: 1, title: "Tax return", created: "2026-02-01", correspondent: 3 }],
+        });
+      }
+      if (url.pathname === "/api/correspondents/") {
+        return jsonResponse({ count: 1, results: [{ id: 3, name: "ACME" }] });
+      }
+      return jsonResponse({}, 404);
+    });
+    const output = await docCommand(["list", "--fields", "correspondent,page_count"]);
+    expect(output).toContain("1,Tax return,2026-02-01,ACME");
+  });
+
+  it("reports mutable flags on --json safely", async () => {
+    installFetchMock(() => jsonResponse({}, 404));
+    await expect(
+      RESOURCE_COMMANDS["tag"](["create", "--json", '{"__proto__":{"name":"x"}}']),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("--name") });
+  });
+
+  it("rejects --query on share-link (no name field) and --data with GET api", async () => {
+    installFetchMock(() => jsonResponse({}, 404));
+    await expect(
+      RESOURCE_COMMANDS["share-link"](["list", "--query", "foo"]),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(
+      apiCommand(["documents/", "--method", "GET", "--data", "{}"]),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(apiCommand(["../../admin/"])).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+  });
+
   it("rejects doc update with no changes", async () => {
     installFetchMock(() => jsonResponse({}, 404));
     await expect(docCommand(["update", "42"])).rejects.toMatchObject({
@@ -331,6 +385,13 @@ describe("other commands", () => {
     expect(calls[0].url).toContain("status=pending");
     expect(calls[0].url).toContain("is_complete=false");
     await expect(taskCommand(["list", "--status", "bogus"])).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+  });
+
+  it("rejects --active combined with a terminal --status", async () => {
+    installFetchMock(() => jsonResponse({}, 404));
+    await expect(taskCommand(["list", "--active", "--status", "success"])).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
     });
   });

@@ -54,6 +54,39 @@ describe("PaperlessClient", () => {
     });
   });
 
+  it("prefers the underlying cause for connection failures", async () => {
+    installFetchMock(() => {
+      const error = new TypeError("fetch failed");
+      (error as TypeError & { cause?: unknown }).cause = new Error("connect ECONNREFUSED 127.0.0.1:8000");
+      throw error;
+    });
+    const client = new PaperlessClient({ url: TEST_URL, token: TEST_TOKEN, timeoutMs: 5000 });
+    await expect(client.request("/documents/")).rejects.toThrow(/ECONNREFUSED/);
+  });
+
+  it("caps and scrubs error bodies", async () => {
+    const body = "x".repeat(2000) + TEST_TOKEN;
+    installFetchMock(() => new Response(body, { status: 500, headers: { "content-type": "text/html" } }));
+    const client = new PaperlessClient({ url: TEST_URL, token: TEST_TOKEN, timeoutMs: 5000 });
+    try {
+      await client.request("/documents/");
+      expect.unreachable();
+    } catch (error) {
+      const axi = error as AxiError;
+      expect(axi.message).not.toContain(TEST_TOKEN);
+      expect(axi.message.length).toBeLessThan(700);
+      expect(axi.message).toContain("chars total");
+    }
+  });
+
+  it("rejects HTML and malformed JSON responses with a structured error", async () => {
+    const client = new PaperlessClient({ url: TEST_URL, token: TEST_TOKEN, timeoutMs: 5000 });
+    installFetchMock(() => new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    await expect(client.request("/documents/")).rejects.toMatchObject({ code: "SERVER_ERROR" });
+    installFetchMock(() => new Response("{bad", { status: 200, headers: { "content-type": "application/json" } }));
+    await expect(client.request("/documents/")).rejects.toMatchObject({ code: "SERVER_ERROR" });
+  });
+
   it("handles both plain-array and paginated list shapes", async () => {
     const client = new PaperlessClient({ url: TEST_URL, token: TEST_TOKEN, timeoutMs: 5000 });
     installFetchMock(() => jsonResponse([{ id: 1 }, { id: 2 }]));

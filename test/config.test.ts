@@ -49,6 +49,20 @@ describe("config", () => {
     expect(() => loadConfig()).toThrow(/must use http or https/);
   });
 
+  it("rejects embedded credentials in PAPERLESS_URL", () => {
+    process.env.PAPERLESS_URL = "http://alice:secret@paperless.lan";
+    process.env.PAPERLESS_API_KEY = "tok";
+    expect(() => loadConfig()).toThrow(/must not embed credentials/);
+  });
+
+  it("drops query/hash and handles a host named api", () => {
+    process.env.PAPERLESS_URL = "http://api";
+    process.env.PAPERLESS_API_KEY = "tok";
+    expect(loadConfig().url).toBe("http://api");
+    process.env.PAPERLESS_URL = "http://host:8000/?a=b#frag";
+    expect(loadConfig().url).toBe("http://host:8000");
+  });
+
   it("parses PAPERLESS_TIMEOUT_MS", () => {
     process.env.PAPERLESS_URL = "http://localhost:8000";
     process.env.PAPERLESS_API_KEY = "tok";

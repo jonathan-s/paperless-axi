@@ -55,7 +55,21 @@ export async function apiCommand(args: string[]): Promise<string> {
   const options: RequestOptions = { method };
   if (dataRaw !== undefined) options.body = parseJsonValue(dataRaw, "--data");
 
+  if (method === "GET" && dataRaw !== undefined) {
+    throw new AxiError(
+      "--data cannot be used with GET; use --method POST or PATCH",
+      "VALIDATION_ERROR",
+      ["paperless-axi api documents/42/ --method PATCH --data '{\"title\":\"...\"}'"],
+    );
+  }
   const normalizedPath = `/${path.replace(/^\/+/, "")}`;
+  if (/(^|\/)\.\.(\/|$)/.test(normalizedPath)) {
+    throw new AxiError(
+      "API path must stay under /api; '..' segments are not allowed",
+      "VALIDATION_ERROR",
+      ["paperless-axi api documents/42/"],
+    );
+  }
   const result = await getClient().request<unknown>(normalizedPath, options);
   if (result === undefined || result === null) {
     return encode({ api: { status: "ok", method, path: normalizedPath } });

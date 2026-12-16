@@ -5,6 +5,7 @@ import {
   AxiError,
   connectionError,
   httpError,
+  scrubCredentials,
   timeoutError,
 } from "./errors.js";
 
@@ -88,7 +89,14 @@ export class PaperlessClient {
       ) {
         throw timeoutError(method, path, this.config.timeoutMs);
       }
-      throw connectionError(error, this.config.token);
+      if (error instanceof Error && error.message === "fetch failed") {
+        throw connectionError(error, this.config.token);
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new AxiError(
+        scrubCredentials(`Request failed (${method} ${path}): ${message}`, this.config.token),
+        "UNKNOWN",
+      );
     }
   }
 
@@ -137,9 +145,26 @@ export class PaperlessClient {
     if (!res.ok) throw await this.errorFromResponse(res, method, path);
     if (res.status === 204) return undefined as T;
     const contentType = res.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) return (await res.json()) as T;
     const text = await res.text();
     if (text === "") return undefined as T;
+    if (contentType.includes("text/html") || text.trimStart().startsWith("<")) {
+      throw new AxiError(
+        `Paperless returned HTML instead of JSON (${method} ${path})`,
+        "SERVER_ERROR",
+        ["Check PAPERLESS_URL points at the Paperless API, not a proxy or login page"],
+      );
+    }
+    if (contentType.includes("application/json")) {
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        throw new AxiError(
+          `Paperless returned malformed JSON (${method} ${path})`,
+          "SERVER_ERROR",
+          ["Retry once; check the Paperless server logs if it persists"],
+        );
+      }
+    }
     try {
       return JSON.parse(text) as T;
     } catch {

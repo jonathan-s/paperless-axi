@@ -7,7 +7,6 @@ import {
   requireNumber,
   takeAllFlags,
   takeBoolFlag,
-  takeFlag,
   takePositional,
   takeRequiredFlag,
 } from "../args.js";
@@ -67,7 +66,7 @@ export const DOC_FLAGS: Record<string, readonly string[]> = {
   "add-note": ["--text"],
   "delete-note": ["--note-id"],
   metadata: [],
-  history: ["--limit"],
+  history: ["--limit", "--full"],
   suggestions: [],
 };
 
@@ -91,7 +90,7 @@ export const DOC_HELP = `usage: paperless-axi doc <subcommand> [args] [flags]
 subcommands[13]:
   list [query], view <id>, content <id>, upload <file>, update <id>, delete <id>, download <id>, notes <id>, add-note <id>, delete-note <id>, metadata <id>, history <id>, suggestions <id>
 flags{list}:
-  --limit <n> (default 25), --query <text>, --text <words>, --title <text>, --tag <id|name> (repeatable), --correspondent <id|name>, --type <id|name>, --ordering <field> (default -created), --fields <a,b> (extra columns)
+  --limit <n> (default 50), --query <text>, --text <words>, --title <text>, --tag <id|name> (repeatable), --correspondent <id|name>, --type <id|name>, --ordering <field> (default -created), --fields <a,b> (extra columns)
 flags{view}:
   --full (do not truncate content)
 flags{content}:
@@ -111,7 +110,7 @@ flags{delete-note}:
   --note-id <n> (required)
 flags{metadata}: (none)
 flags{history}:
-  --limit <n> (default 20)
+  --limit <n> (default 20), --full (do not truncate change details)
 flags{suggestions}: (none)
 examples:
   paperless-axi doc list --limit 10
@@ -181,14 +180,14 @@ function requireDocId(args: string[], usage: string): number {
   return requireNumber(raw, "document");
 }
 
-async function resolveDocList(client: PaperlessClient, args: string[]): Promise<string> {
+async function resolveDocList(args: string[]): Promise<string> {
   const queryFlag = takeRequiredFlag(args, "--query");
   const textFlag = takeRequiredFlag(args, "--text");
   const titleFlag = takeRequiredFlag(args, "--title");
   const tagRefs = splitList(takeAllFlags(args, "--tag"));
   const correspondentRef = takeRequiredFlag(args, "--correspondent");
   const typeRef = takeRequiredFlag(args, "--type");
-  const limit = parsePositiveInt(takeRequiredFlag(args, "--limit"), "--limit", 25);
+  const limit = parsePositiveInt(takeRequiredFlag(args, "--limit"), "--limit", 50);
   const ordering = takeRequiredFlag(args, "--ordering") ?? "-created";
   const fieldsRaw = takeRequiredFlag(args, "--fields");
 
@@ -202,6 +201,7 @@ async function resolveDocList(client: PaperlessClient, args: string[]): Promise<
     );
   }
 
+  const client = getClient();
   const query: Record<string, QueryValue> = {
     page_size: limit,
     ordering,
@@ -242,14 +242,23 @@ async function resolveDocList(client: PaperlessClient, args: string[]): Promise<
     searchTerm || queryFlag || textFlag || titleFlag || tagRefs.length > 0 || correspondentRef || typeRef,
   );
 
+  const filterParts: string[] = [];
+  if (searchTerm ?? queryFlag) filterParts.push(`query=${JSON.stringify(searchTerm ?? queryFlag)}`);
+  if (textFlag) filterParts.push(`text=${JSON.stringify(textFlag)}`);
+  if (titleFlag) filterParts.push(`title=${JSON.stringify(titleFlag)}`);
+  for (const ref of tagRefs) filterParts.push(`tag=${ref}`);
+  if (correspondentRef) filterParts.push(`correspondent=${correspondentRef}`);
+  if (typeRef) filterParts.push(`type=${typeRef}`);
+
   if (items.length === 0) {
+    const countLine =
+      filterParts.length > 0
+        ? `${formatCountLine({ label: "documents", count: 0, total: page.total })} (filters: ${filterParts.join(", ")})`
+        : formatCountLine({ label: "documents", count: 0, total: page.total });
     const hints = hasFilters
       ? ["Run `paperless-axi doc list` to see the most recent documents"]
       : ["Run `paperless-axi doc upload <file>` to add a document"];
-    return renderOutput([
-      formatCountLine({ label: "documents", count: 0, total: page.total }),
-      renderHelp(hints),
-    ]);
+    return renderOutput([countLine, renderHelp(hints)]);
   }
 
   const corrIds = items
@@ -265,7 +274,9 @@ async function resolveDocList(client: PaperlessClient, args: string[]): Promise<
     : [];
 
   const schema: FieldDef[] = [...BASE_DOC_SCHEMA];
+  const baseFieldNames = new Set(["id", "title", "created", "correspondent"]);
   for (const extra of extraFields) {
+    if (baseFieldNames.has(extra)) continue;
     if (extra === "content") {
       schema.push(custom("content", (item) =>
         typeof item.content === "string"
@@ -287,7 +298,14 @@ async function resolveDocList(client: PaperlessClient, args: string[]): Promise<
 
   const hints = ["Run `paperless-axi doc view <id>` for details"];
   if (page.total > items.length) {
-    hints.push(`Run \`paperless-axi doc list --limit <n>\` to widen this past ${items.length} of ${page.total}`);
+    const carried = filterParts.map((part) => {
+      const eq = part.indexOf("=");
+      return `--${part.slice(0, eq)} ${part.slice(eq + 1)}`;
+    });
+    const carriedArgs = carried.length > 0 ? ` ${carried.join(" ")}` : "";
+    hints.push(
+      `Run \`paperless-axi doc list --limit <n>${carriedArgs}\` to widen this past ${items.length} of ${page.total}`,
+    );
   }
 
   return renderOutput([
@@ -297,11 +315,12 @@ async function resolveDocList(client: PaperlessClient, args: string[]): Promise<
   ]);
 }
 
-async function docView(client: PaperlessClient, args: string[]): Promise<string> {
+async function docView(args: string[]): Promise<string> {
   const full = takeBoolFlag(args, "--full");
   const id = requireDocId(args, "paperless-axi doc view <id>");
   if (args.length > 0) unexpectedArgs(args);
 
+  const client = getClient();
   const doc = await client.request<DocumentRecord>(`/documents/${id}/`);
   const [corrName, typeName, tagNames] = await Promise.all([
     lookupName(client, "correspondents", doc.correspondent),
@@ -344,7 +363,7 @@ async function docView(client: PaperlessClient, args: string[]): Promise<string>
   return renderOutput(blocks);
 }
 
-async function docContent(client: PaperlessClient, args: string[]): Promise<string> {
+async function docContent(args: string[]): Promise<string> {
   const full = takeBoolFlag(args, "--full");
   const maxChars = parsePositiveInt(
     takeRequiredFlag(args, "--max-chars"),
@@ -354,6 +373,7 @@ async function docContent(client: PaperlessClient, args: string[]): Promise<stri
   const id = requireDocId(args, "paperless-axi doc content <id>");
   if (args.length > 0) unexpectedArgs(args);
 
+  const client = getClient();
   const doc = await client.request<DocumentRecord>(`/documents/${id}/`);
   const content = typeof doc.content === "string" ? doc.content : "";
   if (content.length === 0) {
@@ -379,7 +399,7 @@ async function docContent(client: PaperlessClient, args: string[]): Promise<stri
   return renderOutput(blocks);
 }
 
-async function docUpload(client: PaperlessClient, args: string[]): Promise<string> {
+async function docUpload(args: string[]): Promise<string> {
   const title = takeRequiredFlag(args, "--title");
   const corrRef = takeRequiredFlag(args, "--correspondent");
   const typeRef = takeRequiredFlag(args, "--type");
@@ -400,6 +420,7 @@ async function docUpload(client: PaperlessClient, args: string[]): Promise<strin
     throw new AxiError(`File not found: ${filePath}`, "VALIDATION_ERROR");
   }
 
+  const client = getClient();
   const metadata: Parameters<PaperlessClient["uploadDocument"]>[1] = {};
   if (title) metadata.title = title;
   if (created) metadata.created = created;
@@ -453,7 +474,7 @@ async function docUpload(client: PaperlessClient, args: string[]): Promise<strin
   ]);
 }
 
-async function docUpdate(client: PaperlessClient, args: string[]): Promise<string> {
+async function docUpdate(args: string[]): Promise<string> {
   const title = takeRequiredFlag(args, "--title");
   const created = takeRequiredFlag(args, "--created");
   const asnRaw = takeRequiredFlag(args, "--asn");
@@ -474,7 +495,32 @@ async function docUpdate(client: PaperlessClient, args: string[]): Promise<strin
   if (typeRef && clearType) {
     throw new AxiError("--type and --clear-type cannot be combined", "VALIDATION_ERROR");
   }
+  if (setTagRefs.length > 0 && (addTagRefs.length > 0 || removeTagRefs.length > 0)) {
+    throw new AxiError(
+      "--set-tags cannot be combined with --add-tag or --remove-tag",
+      "VALIDATION_ERROR",
+      ["paperless-axi doc update <id> --add-tag <tag> --remove-tag <tag>"],
+    );
+  }
+  const hasChanges =
+    title !== undefined ||
+    created !== undefined ||
+    asnRaw !== undefined ||
+    Boolean(corrRef) ||
+    clearCorr ||
+    Boolean(typeRef) ||
+    clearType ||
+    addTagRefs.length > 0 ||
+    removeTagRefs.length > 0 ||
+    setTagRefs.length > 0;
+  if (!hasChanges) {
+    throw new AxiError("Nothing to update", "VALIDATION_ERROR", [
+      "paperless-axi doc update <id> --title \"...\" [--add-tag <tag>]",
+      "Run `paperless-axi doc update --help` for all flags",
+    ]);
+  }
 
+  const client = getClient();
   const payload: Record<string, unknown> = {};
   const changes: string[] = [];
 
@@ -528,13 +574,6 @@ async function docUpdate(client: PaperlessClient, args: string[]): Promise<strin
     changes.push("tags");
   }
 
-  if (changes.length === 0) {
-    throw new AxiError("Nothing to update", "VALIDATION_ERROR", [
-      "paperless-axi doc update <id> --title \"...\" [--add-tag <tag>]",
-      "Run `paperless-axi doc update --help` for all flags",
-    ]);
-  }
-
   const updated = await client.request<DocumentRecord>(`/documents/${id}/`, {
     method: "PATCH",
     body: payload,
@@ -552,15 +591,18 @@ async function docUpdate(client: PaperlessClient, args: string[]): Promise<strin
   ]);
 }
 
-async function docDelete(client: PaperlessClient, args: string[]): Promise<string> {
+async function docDelete(args: string[]): Promise<string> {
   const id = requireDocId(args, "paperless-axi doc delete <id>");
   if (args.length > 0) unexpectedArgs(args);
 
+  const client = getClient();
   try {
     await client.request(`/documents/${id}/`, { method: "DELETE" });
     return renderOutput([
-      encode({ doc: { deleted: id, trashed: true } }),
-      renderHelp([`Run \`paperless-axi trash restore ${id}\` to restore it`]),
+      encode({ doc: { deleted: id } }),
+      renderHelp([
+        `Run \`paperless-axi trash list\` to check whether document ${id} is recoverable`,
+      ]),
     ]);
   } catch (error: unknown) {
     if (error instanceof AxiError && error.code === "NOT_FOUND") {
@@ -572,17 +614,35 @@ async function docDelete(client: PaperlessClient, args: string[]): Promise<strin
   }
 }
 
-async function docDownload(client: PaperlessClient, args: string[]): Promise<string> {
-  const out = takeFlag(args, "-o");
+async function docDownload(args: string[]): Promise<string> {
+  const out = takeRequiredFlag(args, "-o");
   const original = takeBoolFlag(args, "--original");
   const id = requireDocId(args, "paperless-axi doc download <id> [-o <path>]");
   if (args.length > 0) unexpectedArgs(args);
 
+  const client = getClient();
   const { bytes, filename } = await client.requestBinary(`/documents/${id}/download/`, {
     query: original ? { original: "true" } : undefined,
   });
   const target = out ?? basename(filename ?? `document-${id}`);
-  await writeFile(target, bytes);
+  try {
+    // A server-supplied filename must not silently clobber an existing file.
+    await writeFile(target, bytes, out === undefined ? { flag: "wx" } : undefined);
+  } catch (error: unknown) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code?: string }).code === "EEXIST"
+    ) {
+      throw new AxiError(
+        `File already exists: ${target}`,
+        "VALIDATION_ERROR",
+        [`Choose another path with -o <path>, e.g. paperless-axi doc download ${id} -o ./file.pdf`],
+      );
+    }
+    throw error;
+  }
   return encode({
     download: {
       doc: id,
@@ -624,12 +684,12 @@ const noteSchema = (full: boolean): FieldDef[] => [
   }),
 ];
 
-async function docNotes(client: PaperlessClient, args: string[]): Promise<string> {
+async function docNotes(args: string[]): Promise<string> {
   const full = takeBoolFlag(args, "--full");
   const id = requireDocId(args, "paperless-axi doc notes <id>");
   if (args.length > 0) unexpectedArgs(args);
 
-  const notes = await notesArray(client, id);
+  const notes = await notesArray(getClient(), id);
   if (notes.length === 0) {
     return renderOutput([
       formatCountLine({ label: "notes", count: 0 }),
@@ -647,7 +707,7 @@ async function docNotes(client: PaperlessClient, args: string[]): Promise<string
   ]);
 }
 
-async function docAddNote(client: PaperlessClient, args: string[]): Promise<string> {
+async function docAddNote(args: string[]): Promise<string> {
   const text = takeRequiredFlag(args, "--text");
   const id = requireDocId(args, "paperless-axi doc add-note <id> --text \"...\"");
   if (args.length > 0) unexpectedArgs(args);
@@ -657,6 +717,7 @@ async function docAddNote(client: PaperlessClient, args: string[]): Promise<stri
     ]);
   }
 
+  const client = getClient();
   const result = await client.request<unknown>(`/documents/${id}/notes/`, {
     method: "POST",
     body: { note: text },
@@ -679,7 +740,7 @@ async function docAddNote(client: PaperlessClient, args: string[]): Promise<stri
   ]);
 }
 
-async function docDeleteNote(client: PaperlessClient, args: string[]): Promise<string> {
+async function docDeleteNote(args: string[]): Promise<string> {
   const noteIdRaw = takeRequiredFlag(args, "--note-id");
   const id = requireDocId(args, "paperless-axi doc delete-note <id> --note-id <n>");
   if (args.length > 0) unexpectedArgs(args);
@@ -690,6 +751,7 @@ async function docDeleteNote(client: PaperlessClient, args: string[]): Promise<s
   }
   const noteId = requireNumber(noteIdRaw, "note");
 
+  const client = getClient();
   try {
     await client.request(`/documents/${id}/notes/`, {
       method: "DELETE",
@@ -707,27 +769,38 @@ async function docDeleteNote(client: PaperlessClient, args: string[]): Promise<s
   }
 }
 
-async function docMetadata(client: PaperlessClient, args: string[]): Promise<string> {
+async function docMetadata(args: string[]): Promise<string> {
   const id = requireDocId(args, "paperless-axi doc metadata <id>");
   if (args.length > 0) unexpectedArgs(args);
 
-  const metadata = await client.request<unknown>(`/documents/${id}/metadata/`);
+  const metadata = await getClient().request<unknown>(`/documents/${id}/metadata/`);
   return encode({ metadata });
 }
 
-async function docHistory(client: PaperlessClient, args: string[]): Promise<string> {
+async function docHistory(args: string[]): Promise<string> {
   const limit = parsePositiveInt(takeRequiredFlag(args, "--limit"), "--limit", 20);
+  const full = takeBoolFlag(args, "--full");
   const id = requireDocId(args, "paperless-axi doc history <id>");
   if (args.length > 0) unexpectedArgs(args);
 
+  const client = getClient();
   let entries: Record<string, unknown>[];
+  let total = 0;
   try {
-    const data = await client.request<unknown>(`/documents/${id}/history/`);
-    entries = Array.isArray(data)
-      ? (data as Record<string, unknown>[])
-      : data && typeof data === "object" && "results" in data
-        ? (((data as { results?: unknown }).results as Record<string, unknown>[]) ?? [])
-        : [];
+    const data = await client.request<unknown>(`/documents/${id}/history/`, {
+      query: { page_size: limit },
+    });
+    if (Array.isArray(data)) {
+      entries = data as Record<string, unknown>[];
+      total = entries.length;
+    } else if (data && typeof data === "object" && "results" in data) {
+      const envelope = data as { results?: unknown; count?: unknown };
+      entries = (envelope.results as Record<string, unknown>[]) ?? [];
+      total = typeof envelope.count === "number" ? envelope.count : entries.length;
+    } else {
+      entries = [];
+      total = 0;
+    }
   } catch (error: unknown) {
     if (error instanceof AxiError && error.message.toLowerCase().includes("audit log is disabled")) {
       throw new AxiError(
@@ -741,7 +814,10 @@ async function docHistory(client: PaperlessClient, args: string[]): Promise<stri
 
   const items = entries.slice(0, limit);
   if (items.length === 0) {
-    return renderOutput([formatCountLine({ label: "history entries", count: 0, total: entries.length })]);
+    return renderOutput([
+      formatCountLine({ label: "history entries", count: 0, total }),
+      renderHelp([`Run \`paperless-axi doc view ${id}\` for document details`]),
+    ]);
   }
   const schema: FieldDef[] = [
     field("timestamp"),
@@ -757,20 +833,22 @@ async function docHistory(client: PaperlessClient, args: string[]): Promise<stri
       const changes = item.changes;
       if (changes === null || changes === undefined) return null;
       const text = typeof changes === "string" ? changes : JSON.stringify(changes);
-      return truncateText(text, 160).preview;
+      if (full) return text;
+      const { preview, totalChars, truncated } = truncateText(text, 160);
+      return truncated ? `${preview}... (${preview.length} of ${totalChars} chars; use --full)` : preview;
     }),
   ];
   return renderOutput([
-    formatCountLine({ label: "history entries", count: items.length, total: entries.length }),
+    formatCountLine({ label: "history entries", count: items.length, total }),
     renderList("history", items, schema),
   ]);
 }
 
-async function docSuggestions(client: PaperlessClient, args: string[]): Promise<string> {
+async function docSuggestions(args: string[]): Promise<string> {
   const id = requireDocId(args, "paperless-axi doc suggestions <id>");
   if (args.length > 0) unexpectedArgs(args);
 
-  const suggestions = await client.request<unknown>(`/documents/${id}/suggestions/`);
+  const suggestions = await getClient().request<unknown>(`/documents/${id}/suggestions/`);
   return renderOutput([
     encode({ suggestions }),
     renderHelp([`Run \`paperless-axi doc update ${id} --title "..." --add-tag <tag>\` to apply changes`]),
@@ -795,34 +873,33 @@ export async function docCommand(args: string[]): Promise<string> {
   }
   rejectUnknownFlags(rest, known, "doc", sub);
 
-  const client = getClient();
   switch (sub) {
     case "list":
-      return resolveDocList(client, rest);
+      return resolveDocList(rest);
     case "view":
-      return docView(client, rest);
+      return docView(rest);
     case "content":
-      return docContent(client, rest);
+      return docContent(rest);
     case "upload":
-      return docUpload(client, rest);
+      return docUpload(rest);
     case "update":
-      return docUpdate(client, rest);
+      return docUpdate(rest);
     case "delete":
-      return docDelete(client, rest);
+      return docDelete(rest);
     case "download":
-      return docDownload(client, rest);
+      return docDownload(rest);
     case "notes":
-      return docNotes(client, rest);
+      return docNotes(rest);
     case "add-note":
-      return docAddNote(client, rest);
+      return docAddNote(rest);
     case "delete-note":
-      return docDeleteNote(client, rest);
+      return docDeleteNote(rest);
     case "metadata":
-      return docMetadata(client, rest);
+      return docMetadata(rest);
     case "history":
-      return docHistory(client, rest);
+      return docHistory(rest);
     case "suggestions":
-      return docSuggestions(client, rest);
+      return docSuggestions(rest);
     default:
       throw new AxiError(`Unknown doc subcommand: ${sub}`, "VALIDATION_ERROR");
   }

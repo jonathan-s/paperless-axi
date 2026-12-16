@@ -6,6 +6,7 @@ import {
   rejectUnknownFlags,
   requireNumber,
   takeBoolFlag,
+  takePositional,
   takeRequiredFlag,
 } from "../src/args.js";
 
@@ -50,7 +51,22 @@ describe("flag helpers", () => {
       expect(axi.code).toBe("VALIDATION_ERROR");
       expect(axi.message).toContain("--stat");
       expect(axi.suggestions.join(" ")).toContain("--limit, --state");
+      expect(axi.suggestions.join(" ")).toContain("--help always allowed");
     }
+  });
+
+  it("rejects a repeated single-value flag", () => {
+    expect(() =>
+      takeRequiredFlag(["--name", "a", "--name", "b"], "--name"),
+    ).toThrow("--name may only be given once");
+  });
+
+  it("hides flags after a -- separator and treats them as positionals", () => {
+    const args = ["documents/", "--", "-scan.pdf"];
+    expect(takePositional(args)).toBe("documents/");
+    expect(takePositional(args)).toBe("-scan.pdf");
+    expect(args).toEqual([]);
+    expect(takeRequiredFlag(["--", "--name"], "--name")).toBeUndefined();
   });
 
   it("allows --help and positionals through unknown-flag validation", () => {

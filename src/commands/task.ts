@@ -4,7 +4,7 @@ import {
   takeRequiredFlag,
 } from "../args.js";
 import { AxiError } from "../errors.js";
-import { getClient, type PaperlessClient, type QueryValue } from "../paperless.js";
+import { getClient, type QueryValue } from "../paperless.js";
 import {
   custom,
   field,
@@ -56,7 +56,7 @@ function parseLimit(raw: string | undefined): number {
   return n;
 }
 
-async function listTasks(client: PaperlessClient, args: string[]): Promise<string> {
+async function listTasks(args: string[]): Promise<string> {
   const limit = parseLimit(takeRequiredFlag(args, "--limit"));
   const statusRaw = takeRequiredFlag(args, "--status");
   const active = takeBoolFlag(args, "--active");
@@ -73,10 +73,19 @@ async function listTasks(client: PaperlessClient, args: string[]): Promise<strin
       throw new AxiError(
         `Invalid --status "${statusRaw}": expected one of pending, started, success, failure, revoked`,
         "VALIDATION_ERROR",
+        ["Run `paperless-axi task list --help` for usage"],
       );
     }
   }
+  if (active && status !== undefined && ["success", "failure", "revoked"].includes(status)) {
+    throw new AxiError(
+      `--active cannot be combined with terminal --status ${status}`,
+      "VALIDATION_ERROR",
+      ["paperless-axi task list --active", `paperless-axi task list --status ${status}`],
+    );
+  }
 
+  const client = getClient();
   const query: Record<string, QueryValue> = {
     page_size: limit,
     ordering: "-date_created",
@@ -119,5 +128,5 @@ export async function taskCommand(args: string[]): Promise<string> {
   const rest = args.slice(1);
   if (rest.includes("--help") || rest.includes("-h")) return TASK_HELP;
   rejectUnknownFlags(rest, TASK_FLAGS.list, "task", "list");
-  return listTasks(getClient(), rest);
+  return listTasks(rest);
 }

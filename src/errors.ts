@@ -43,6 +43,11 @@ export function describeErrorBody(body: unknown): string {
   return String(body);
 }
 
+function truncate(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit)}… (${text.length} chars total)`;
+}
+
 export function httpError(
   status: number,
   body: unknown,
@@ -50,7 +55,7 @@ export function httpError(
   path: string,
   token?: string,
 ): AxiError {
-  const detail = scrubCredentials(describeErrorBody(body), token);
+  const detail = truncate(scrubCredentials(describeErrorBody(body), token), 500);
   const suffix = detail ? `: ${detail}` : "";
 
   if (status === 401) {
@@ -111,14 +116,19 @@ export function timeoutError(method: string, path: string, timeoutMs: number): A
 }
 
 export function connectionError(error: unknown, token?: string): AxiError {
-  const cause =
-    error instanceof Error
-      ? error.message
-      : typeof error === "object" && error !== null && "cause" in error
-        ? String((error as { cause: unknown }).cause)
-        : String(error);
+  const causeOf = (e: unknown): string | undefined => {
+    if (typeof e === "object" && e !== null && "cause" in e) {
+      const cause = (e as { cause: unknown }).cause;
+      if (cause instanceof Error && cause.message) return cause.message;
+      if (typeof cause === "string" && cause) return cause;
+    }
+    return undefined;
+  };
+  const message = error instanceof Error ? error.message : String(error);
+  const cause = causeOf(error) ?? message;
+  const detail = cause === message ? message : `${message} (${cause})`;
   return new AxiError(
-    scrubCredentials(`Could not reach Paperless: ${cause}`, token),
+    scrubCredentials(`Could not reach Paperless: ${detail}`, token),
     "CONNECTION_ERROR",
     [
       "Check PAPERLESS_URL points at a running Paperless server",

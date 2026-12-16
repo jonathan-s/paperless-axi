@@ -7,7 +7,7 @@ import {
   takeRequiredFlag,
 } from "../args.js";
 import { AxiError } from "../errors.js";
-import { getClient, type PaperlessClient } from "../paperless.js";
+import { getClient } from "../paperless.js";
 import {
   field,
   formatCountLine,
@@ -45,7 +45,7 @@ function requireId(args: string[], usage: string): number {
   return requireNumber(raw, "document");
 }
 
-async function listTrash(client: PaperlessClient, args: string[]): Promise<string> {
+async function listTrash(args: string[]): Promise<string> {
   const limitRaw = takeRequiredFlag(args, "--limit");
   let limit = 25;
   if (limitRaw !== undefined) {
@@ -60,12 +60,16 @@ async function listTrash(client: PaperlessClient, args: string[]): Promise<strin
     ]);
   }
 
+  const client = getClient();
   const page = await client.getPage<Record<string, unknown>>("/trash/", {
     page_size: limit,
     ordering: "-deleted_at",
   });
   if (page.items.length === 0) {
-    return formatCountLine({ label: "trashed documents", count: 0, total: page.total });
+    return renderOutput([
+      formatCountLine({ label: "trashed documents", count: 0, total: page.total }),
+      renderHelp([`Run \`paperless-axi doc list\` to see active documents`]),
+    ]);
   }
 
   const hints = [
@@ -81,7 +85,7 @@ async function listTrash(client: PaperlessClient, args: string[]): Promise<strin
   ]);
 }
 
-async function restoreTrash(client: PaperlessClient, args: string[]): Promise<string> {
+async function restoreTrash(args: string[]): Promise<string> {
   const id = requireId(args, "paperless-axi trash restore <id>");
   if (args.length > 0) {
     throw new AxiError(`unexpected argument: ${args[0]}`, "VALIDATION_ERROR", [
@@ -89,6 +93,7 @@ async function restoreTrash(client: PaperlessClient, args: string[]): Promise<st
     ]);
   }
 
+  const client = getClient();
   try {
     await client.request("/trash/", {
       method: "POST",
@@ -114,7 +119,7 @@ async function restoreTrash(client: PaperlessClient, args: string[]): Promise<st
   ]);
 }
 
-async function emptyTrash(client: PaperlessClient, args: string[]): Promise<string> {
+async function emptyTrash(args: string[]): Promise<string> {
   const confirm = takeBoolFlag(args, "--confirm");
   if (args.length > 0) {
     throw new AxiError(`unexpected argument: ${args[0]}`, "VALIDATION_ERROR", [
@@ -128,7 +133,7 @@ async function emptyTrash(client: PaperlessClient, args: string[]): Promise<stri
       ["paperless-axi trash empty --confirm", "paperless-axi trash list"],
     );
   }
-  await client.request("/trash/", { method: "POST", body: { action: "empty" } });
+  await getClient().request("/trash/", { method: "POST", body: { action: "empty" } });
   return encode({ trash: { emptied: "ok" } });
 }
 
@@ -146,13 +151,12 @@ export async function trashCommand(args: string[]): Promise<string> {
   if (rest.includes("--help") || rest.includes("-h")) return TRASH_HELP;
   rejectUnknownFlags(rest, known, "trash", sub);
 
-  const client = getClient();
   switch (sub) {
     case "list":
-      return listTrash(client, rest);
+      return listTrash(rest);
     case "restore":
-      return restoreTrash(client, rest);
+      return restoreTrash(rest);
     default:
-      return emptyTrash(client, rest);
+      return emptyTrash(rest);
   }
 }

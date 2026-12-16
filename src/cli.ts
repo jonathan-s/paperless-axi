@@ -2,14 +2,14 @@ import { encode } from "@toon-format/toon";
 import { exitCodeForError, runAxiCli } from "axi-sdk-js";
 import { AxiError } from "./errors.js";
 import { VERSION } from "./version.js";
-import { apiCommand, API_HELP } from "./commands/api.js";
-import { docCommand, DOC_HELP } from "./commands/doc.js";
+import { apiCommand } from "./commands/api.js";
+import { docCommand } from "./commands/doc.js";
 import { homeCommand } from "./commands/home.js";
-import { RESOURCES, RESOURCE_COMMANDS, resourceHelp } from "./commands/resources.js";
-import { setupCommand, SETUP_HELP } from "./commands/setup.js";
-import { statusCommand, STATUS_HELP } from "./commands/status.js";
-import { taskCommand, TASK_HELP } from "./commands/task.js";
-import { trashCommand, TRASH_HELP } from "./commands/trash.js";
+import { RESOURCE_COMMANDS } from "./commands/resources.js";
+import { setupCommand } from "./commands/setup.js";
+import { statusCommand } from "./commands/status.js";
+import { taskCommand } from "./commands/task.js";
+import { trashCommand } from "./commands/trash.js";
 import { renderHelp, renderOutput } from "./toon.js";
 
 export const DESCRIPTION =
@@ -32,19 +32,6 @@ examples:
   paperless-axi task list --active
   paperless-axi status`;
 
-const COMMAND_HELP: Record<string, string> = {
-  doc: DOC_HELP,
-  task: TASK_HELP,
-  trash: TRASH_HELP,
-  status: STATUS_HELP,
-  api: API_HELP,
-  setup: SETUP_HELP,
-};
-
-for (const [name, def] of Object.entries(RESOURCES)) {
-  COMMAND_HELP[name] = resourceHelp(def);
-}
-
 function formatCliError(error: unknown): { output: string; exitCode: number } {
   const axiError =
     error instanceof AxiError
@@ -60,11 +47,18 @@ function formatCliError(error: unknown): { output: string; exitCode: number } {
   };
 }
 
-export async function main(): Promise<void> {
+/** Accept `-h` as a synonym for `--help` at the top level. */
+function normalizeArgv(argv: string[]): string[] {
+  if (argv.length === 1 && argv[0] === "-h") return ["--help"];
+  return argv;
+}
+
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   await runAxiCli({
     description: DESCRIPTION,
     version: VERSION,
     topLevelHelp: TOP_HELP,
+    argv: normalizeArgv(argv),
     home: (args) => homeCommand(args),
     commands: {
       doc: (args) => docCommand(args),
@@ -75,7 +69,6 @@ export async function main(): Promise<void> {
       api: (args) => apiCommand(args),
       setup: (args) => setupCommand(args),
     },
-    getCommandHelp: (command) => COMMAND_HELP[command],
     formatError: formatCliError,
   });
 }

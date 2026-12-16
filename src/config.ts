@@ -26,9 +26,18 @@ function normalizeUrl(raw: string): string {
       "CONFIG_ERROR",
     );
   }
-  let url = trimmed.replace(/\/+$/, "");
-  if (url.endsWith("/api")) url = url.slice(0, -"/api".length);
-  return url;
+  if (parsed.username || parsed.password) {
+    throw new AxiError(
+      "PAPERLESS_URL must not embed credentials; use PAPERLESS_API_KEY for the API token",
+      "CONFIG_ERROR",
+      ["export PAPERLESS_URL=http://paperless.example.com"],
+    );
+  }
+  // Drop query/hash and trailing slashes; accept a trailing /api segment.
+  let pathname = parsed.pathname.replace(/\/+$/, "");
+  if (pathname === "/api") pathname = "";
+  else if (pathname.endsWith("/api")) pathname = pathname.slice(0, -"/api".length);
+  return `${parsed.origin}${pathname}`;
 }
 
 function parseTimeout(raw: string | undefined): number {

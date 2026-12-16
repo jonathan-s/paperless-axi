@@ -235,6 +235,7 @@ const shareLink: ResourceDef = {
   path: "share_links",
   singular: "share_link",
   plural: "share links",
+  nameField: null,
   listSchema: [field("id"), field("document"), field("created"), field("expiration")],
   flags: [
     { flag: "--document", field: "document", kind: "number", help: "--document <id> (required on create)", required: true },
