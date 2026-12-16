@@ -47,7 +47,7 @@ export async function setupCommand(args: string[]): Promise<string> {
       "UNKNOWN",
       [
         ...(errors.length > 0 ? errors : []),
-        "Install globally from GitHub (`npm install -g https://github.com/jonathan-s/paperless-axi/archive/refs/heads/main.tar.gz`), then retry `paperless-axi setup hooks`",
+        "Install from a clone (`git clone https://github.com/jonathan-s/paperless-axi.git && cd paperless-axi && npm install && npm run build && npm link`), then retry `paperless-axi setup hooks`",
       ],
     );
   }

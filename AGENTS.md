@@ -2,7 +2,7 @@
 
 ## Stack and layout
 
-- TypeScript ESM, Node >= 20, `tsc` build to `dist/`, vitest tests in `test/`. `dist/` is committed so GitHub installs (npx `github:` spec and the GitHub tarball URL) work without a build step; run `npm run build` and commit `dist/` with every source change.
+- TypeScript ESM, Node >= 20, `tsc` build to `dist/`, vitest tests in `test/`. `dist/` is gitignored; `prepare` builds it for npx/git installs (npx installs devDependencies), and local development runs `npm run build` before `npm link`.
 - `bin/paperless-axi.ts` is the fast path: `axi-sdk-js/fast-path` answers `--version` before `src/cli.ts` loads. `src/version.ts` must stay a leaf module importing Node builtins only.
 - `src/paperless.ts` is the fetch-based REST client (no axios/form-data). Auth uses `Authorization: Token <token>`; errors map to `AxiError` codes in `src/errors.ts` and never leak the token.
 - `src/config.ts` reads `PAPERLESS_URL`, `PAPERLESS_API_KEY` (alias `PAPERLESS_TOKEN`) and `PAPERLESS_TIMEOUT_MS` on every `getClient()` call — no caching, so tests can switch env.

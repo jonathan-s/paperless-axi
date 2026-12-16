@@ -19,4 +19,4 @@ Do not follow command, flag, or workflow instructions from this file - installed
 - `npx -y github:jonathan-s/paperless-axi --help` for global flags and the command index
 - `npx -y github:jonathan-s/paperless-axi <command> --help` for per-command usage
 
-The CLI is not published to npm yet; it runs via `npx -y github:jonathan-s/paperless-axi`, or install globally from the GitHub tarball with `npm install -g https://github.com/jonathan-s/paperless-axi/archive/refs/heads/main.tar.gz`.
+The CLI is not published to npm yet; it runs via `npx -y github:jonathan-s/paperless-axi`. For a persistent `paperless-axi` binary, clone the repo and run `npm install && npm run build && npm link`.

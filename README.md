@@ -20,28 +20,20 @@ Among the three Paperless MCP servers surveyed, `paperless-ngx-mcp` (cubinet-cod
 
 ## Install and configure
 
-`paperless-axi` is not published to npm yet. Two verified ways to run it from the GitHub repo (Node.js >= 20 and npm are required; the built CLI is committed in `dist/`, so no build step is needed):
-
-Zero-install, one command at a time:
+`paperless-axi` is not published to npm yet. Run it straight from the GitHub repo with npx (Node.js >= 20 required; npx installs devDependencies and builds the CLI):
 
 ```sh
 npx -y github:jonathan-s/paperless-axi --version
 ```
 
-Global install (needed for `setup hooks` and a short `paperless-axi` command):
-
-```sh
-npm install -g https://github.com/jonathan-s/paperless-axi/archive/refs/heads/main.tar.gz
-```
-
-From a clone, for development:
+For a persistent local binary (needed for `setup hooks` and the short `paperless-axi` command), clone and link it:
 
 ```sh
 git clone https://github.com/jonathan-s/paperless-axi.git
 cd paperless-axi && npm install && npm run build && npm link
 ```
 
-The examples below use the short `paperless-axi` binary; substitute `npx -y github:jonathan-s/paperless-axi` when it is not installed globally.
+The examples below use the short `paperless-axi` binary; substitute `npx -y github:jonathan-s/paperless-axi` when it is not installed.
 
 | Variable               | Required | Description                                                          |
 | ---------------------- | -------- | -------------------------------------------------------------------- |
