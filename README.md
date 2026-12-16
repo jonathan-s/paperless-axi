@@ -20,9 +20,26 @@ Among the three Paperless MCP servers surveyed, `paperless-ngx-mcp` (cubinet-cod
 
 ## Install and configure
 
+`paperless-axi` is not published to npm yet. Install it straight from GitHub — Node.js >= 20 and npm are required, and the git install builds `dist/` automatically (`prepare`):
+
 ```sh
-npm install -g paperless-axi    # or run with: npx -y paperless-axi
+npm install -g github:jonathan-s/paperless-axi
 ```
+
+Zero-install, one command at a time:
+
+```sh
+npx -y github:jonathan-s/paperless-axi --version
+```
+
+From a clone, for development:
+
+```sh
+git clone https://github.com/jonathan-s/paperless-axi.git
+cd paperless-axi && npm install && npm run build && npm link
+```
+
+The examples below use the short `paperless-axi` binary; substitute `npx -y github:jonathan-s/paperless-axi` when it is not installed globally.
 
 | Variable               | Required | Description                                                          |
 | ---------------------- | -------- | -------------------------------------------------------------------- |
@@ -88,7 +105,7 @@ Two complementary paths to let agents discover the CLI; install whichever fits (
 2. **Installable skill (lower overhead, broader harness support)** — a static discovery stub that defers to the live CLI output:
 
 ```sh
-npx skills add <your-org>/paperless-axi --skill paperless-axi
+npx skills add jonathan-s/paperless-axi --skill paperless-axi
 ```
 
 ## Development

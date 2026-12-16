@@ -1,7 +1,7 @@
 {
   "name": "paperless-axi",
   "version": "0.1.0",
-  "description": "AXI-compliant Paperless-ngx CLI — token-efficient TOON output, contextual suggestions, idempotent mutations",
+  "description": "AXI-compliant Paperless-ngx CLI \u2014 token-efficient TOON output, contextual suggestions, idempotent mutations",
   "type": "module",
   "keywords": [
     "paperless",
@@ -30,7 +30,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx bin/paperless-axi.ts",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "prepare": "npm run build"
   },
   "license": "MIT",
   "engines": {

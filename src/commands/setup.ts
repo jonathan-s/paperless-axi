@@ -47,7 +47,7 @@ export async function setupCommand(args: string[]): Promise<string> {
       "UNKNOWN",
       [
         ...(errors.length > 0 ? errors : []),
-        "Run paperless-axi from a normal install (e.g. npx -y paperless-axi or a global install), then retry `paperless-axi setup hooks`",
+        "Run paperless-axi from a normal install (`npm install -g github:jonathan-s/paperless-axi`), then retry `paperless-axi setup hooks`",
       ],
     );
   }

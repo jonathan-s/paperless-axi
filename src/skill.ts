@@ -38,9 +38,11 @@ Use paperless-axi whenever a task touches Paperless-ngx: finding or reading docu
 
 Do not follow command, flag, or workflow instructions from this file - installed copies go stale. Get the current source of truth from the CLI:
 
-- \`npx -y paperless-axi\` for a dashboard of recent documents and tasks
-- \`npx -y paperless-axi --help\` for global flags and the command index
-- \`npx -y paperless-axi <command> --help\` for per-command usage
+- \`npx -y github:jonathan-s/paperless-axi\` for a dashboard of recent documents and tasks
+- \`npx -y github:jonathan-s/paperless-axi --help\` for global flags and the command index
+- \`npx -y github:jonathan-s/paperless-axi <command> --help\` for per-command usage
+
+The CLI is not published to npm yet; it installs from GitHub (\`npm install -g github:jonathan-s/paperless-axi\`) or runs via \`npx -y github:jonathan-s/paperless-axi\`.
 `;
 
   if (markdown.length > MAX_SKILL_MARKDOWN_CHARS) {
