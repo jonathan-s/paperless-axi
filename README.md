@@ -45,6 +45,7 @@ paperless-axi doc view 42                      # metadata + truncated content pr
 paperless-axi doc content 42 --full            # full text
 paperless-axi doc upload ./scan.pdf --title "Invoice 2026-01" --tag invoice
 paperless-axi doc update 42 --add-tag filed --title "Renamed"
+paperless-axi doc history 42 --full
 paperless-axi doc download 42 -o ./invoice.pdf
 paperless-axi doc delete 42                    # moves to trash; already-deleted is a no-op
 paperless-axi doc add-note 42 --text "Paid"
@@ -77,20 +78,17 @@ paperless-axi api "documents/?query=invoice&page_size=5"
 | `api`           | raw `/api/...` escape hatch with `--method` and `--data`                                                            |
 | `setup`         | `setup hooks` installs SessionStart hooks for Claude Code, Codex, OpenCode                                          |
 
-Every command supports `--help`; flag validation rejects unknown flags with the valid flag list inline. Errors are structured TOON on stdout with exit codes `0` success (including no-ops), `1` error, `2` usage error.
+Every command and subcommand supports `--help` with a focused flag reference (`-h` works as a synonym). Flag validation rejects unknown flags with the valid flag list inline and exit code `2`, before any Paperless configuration is read. Resource `view` accepts `--full` for the raw payload and resource `list` accepts `--fields` for extra columns. Errors are structured TOON on stdout with exit codes `0` success (including no-ops), `1` error, `2` usage error. `paperless-axi update [--check]` is a built-in self-update command.
 
 ## Agent integration
 
-Install the skill stub (it defers to the CLI's live dashboard and `--help`):
+Two complementary paths to let agents discover the CLI; install whichever fits (or both):
+
+1. **Ambient context hooks (recommended first)** — `paperless-axi setup hooks` registers a `SessionStart` hook for Claude Code, Codex and OpenCode so every session starts with the current dashboard already in context, and reports which targets were actually installed.
+2. **Installable skill (lower overhead, broader harness support)** — a static discovery stub that defers to the live CLI output:
 
 ```sh
 npx skills add <your-org>/paperless-axi --skill paperless-axi
-```
-
-Or install ambient context hooks:
-
-```sh
-paperless-axi setup hooks
 ```
 
 ## Development
@@ -105,4 +103,4 @@ npm run build:skill -- --check
 
 ## Not covered in v0.1
 
-The following Paperless endpoints have no dedicated command yet; use `paperless-axi api` or the `--json` payload flags on the matching resource: document versions, bulk edit/bulk delete, merge/split/rotate/PDF editing, AI chat, document e-mail sending, workflow triggers/actions as separate resources, mail account test/process, share-link bundles, OCR template zone testing. The server's `paperless-axi api` command reaches all of them.
+The following Paperless endpoints have no dedicated command yet; use `paperless-axi api`, `--json` payload flags on resource `create`/`update`, or `--full` on resource `view`: document versions, bulk edit/bulk delete, merge/split/rotate/PDF editing, AI chat, document e-mail sending, workflow triggers/actions as separate resources, mail account test/process, share-link bundles, OCR template zone testing. The `paperless-axi api` escape hatch reaches all of them.
