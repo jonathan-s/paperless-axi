@@ -1,0 +1,108 @@
+# paperless-axi
+
+Agent-ergonomic CLI for [Paperless-ngx](https://docs.paperless-ngx.com/), built on the [AXI](https://axi.md/) principles: TOON output, minimal default schemas, content truncation, definitive empty states, structured errors, idempotent mutations, content-first home view, and contextual next-step hints.
+
+The Paperless endpoint map and request conventions are adapted from [`paperless-ngx-mcp`](https://github.com/cubinet-code/paperless-ngx-mcp) (cubinet-code, ISC); the CLI conventions are adapted from [`gh-axi`](https://github.com/kunchenguid/gh-axi) (MIT). See [NOTICE](NOTICE).
+
+## Contents
+
+- [Why wrap paperless-ngx-mcp](#why-wrap-paperless-ngx-mcp)
+- [Install and configure](#install-and-configure)
+- [Usage](#usage)
+- [Commands](#commands)
+- [Agent integration](#agent-integration)
+- [Development](#development)
+- [Not covered in v0.1](#not-covered-in-v01)
+
+## Why wrap paperless-ngx-mcp
+
+Among the three Paperless MCP servers surveyed, `paperless-ngx-mcp` (cubinet-code) was chosen as the substrate because it has the broadest Paperless 3.6 API coverage (documents, versions, OCR templates, workflows, mail, share links, trash, tasks), is version-matched to the Paperless server and exercises its CI against a live Paperless container, and its `PaperlessAPI` client is the reusable core. Its MCP handlers are coupled to the MCP server, so this CLI adapts its client shape (auth header, hard request deadlines, credential scrubbing, endpoint map) onto native `fetch` and adds AXI command ergonomics on top.
+
+## Install and configure
+
+```sh
+npm install -g paperless-axi    # or run with: npx -y paperless-axi
+```
+
+| Variable               | Required | Description                                                          |
+| ---------------------- | -------- | -------------------------------------------------------------------- |
+| `PAPERLESS_URL`        | yes      | Base URL, e.g. `http://localhost:8000` (trailing `/api` is stripped) |
+| `PAPERLESS_API_KEY`    | yes      | Paperless API token (`PAPERLESS_TOKEN` is accepted as an alias)      |
+| `PAPERLESS_TIMEOUT_MS` | no       | Per-request hard deadline in ms (default `60000`)                    |
+
+```sh
+export PAPERLESS_URL=http://localhost:8000
+export PAPERLESS_API_KEY=your-token-here
+```
+
+## Usage
+
+```sh
+paperless-axi                                  # dashboard: server version, counts, recent documents, recent tasks
+paperless-axi doc list --limit 10              # recent documents (3-field schema + correspondent name)
+paperless-axi doc list --tag invoice           # resolve tag by name, filter server-side
+paperless-axi doc view 42                      # metadata + truncated content preview
+paperless-axi doc content 42 --full            # full text
+paperless-axi doc upload ./scan.pdf --title "Invoice 2026-01" --tag invoice
+paperless-axi doc update 42 --add-tag filed --title "Renamed"
+paperless-axi doc download 42 -o ./invoice.pdf
+paperless-axi doc delete 42                    # moves to trash; already-deleted is a no-op
+paperless-axi doc add-note 42 --text "Paid"
+paperless-axi tag create --name invoice --color 4a90d9
+paperless-axi task list --active
+paperless-axi trash restore 42
+paperless-axi status
+paperless-axi api "documents/?query=invoice&page_size=5"
+```
+
+## Commands
+
+| Command         | Purpose                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `doc`           | list, view, content, upload, update, delete, download, notes, add-note, delete-note, metadata, history, suggestions |
+| `tag`           | CRUD for tags (list, view, create, update, delete)                                                                  |
+| `correspondent` | CRUD for correspondents                                                                                             |
+| `type`          | CRUD for document types                                                                                             |
+| `field`         | CRUD for custom fields                                                                                              |
+| `storage-path`  | CRUD for storage paths                                                                                              |
+| `saved-view`    | CRUD for saved views                                                                                                |
+| `workflow`      | CRUD for workflows (`--json` for triggers and actions)                                                              |
+| `mail-account`  | CRUD for mail accounts (`--json` for full payload)                                                                  |
+| `mail-rule`     | CRUD for mail rules (`--json` for full payload)                                                                     |
+| `share-link`    | CRUD for share links                                                                                                |
+| `ocr`           | CRUD for OCR templates (`--json` for full payload)                                                                  |
+| `task`          | list consumption/system tasks (`--status`, `--active`)                                                              |
+| `trash`         | list, restore, empty (`--confirm`)                                                                                  |
+| `status`        | server version and collection counts                                                                                |
+| `api`           | raw `/api/...` escape hatch with `--method` and `--data`                                                            |
+| `setup`         | `setup hooks` installs SessionStart hooks for Claude Code, Codex, OpenCode                                          |
+
+Every command supports `--help`; flag validation rejects unknown flags with the valid flag list inline. Errors are structured TOON on stdout with exit codes `0` success (including no-ops), `1` error, `2` usage error.
+
+## Agent integration
+
+Install the skill stub (it defers to the CLI's live dashboard and `--help`):
+
+```sh
+npx skills add <your-org>/paperless-axi --skill paperless-axi
+```
+
+Or install ambient context hooks:
+
+```sh
+paperless-axi setup hooks
+```
+
+## Development
+
+```sh
+npm install
+npm run build
+npm test
+npm run build:skill          # regenerate skills/paperless-axi/SKILL.md
+npm run build:skill -- --check
+```
+
+## Not covered in v0.1
+
+The following Paperless endpoints have no dedicated command yet; use `paperless-axi api` or the `--json` payload flags on the matching resource: document versions, bulk edit/bulk delete, merge/split/rotate/PDF editing, AI chat, document e-mail sending, workflow triggers/actions as separate resources, mail account test/process, share-link bundles, OCR template zone testing. The server's `paperless-axi api` command reaches all of them.
