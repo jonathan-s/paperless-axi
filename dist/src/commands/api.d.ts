@@ -1,0 +1,3 @@
+export declare const API_FLAGS: Record<string, readonly string[]>;
+export declare const API_HELP = "usage: paperless-axi api <path> [flags]\nCall a Paperless REST API path relative to /api (escape hatch for endpoints without a dedicated command).\nflags:\n  --method <GET|POST|PATCH|PUT|DELETE> (default: POST when --data is given, otherwise GET), --data <json>\nexamples:\n  paperless-axi api documents/42/\n  paperless-axi api \"documents/?query=invoice&page_size=5\"\n  paperless-axi api documents/42/ --method PATCH --data '{\"title\":\"Renamed\"}'\n  paperless-axi api documents/post_document/ --method POST";
+export declare function apiCommand(args: string[]): Promise<string>;

@@ -20,7 +20,7 @@ Among the three Paperless MCP servers surveyed, `paperless-ngx-mcp` (cubinet-cod
 
 ## Install and configure
 
-`paperless-axi` is not published to npm yet. Install it straight from GitHub — Node.js >= 20 and npm are required, and the git install builds `dist/` automatically (`prepare`):
+`paperless-axi` is not published to npm yet. Install it straight from GitHub — Node.js >= 20 and npm are required. The built CLI is committed in `dist/`, so git installs need no build step:
 
 ```sh
 npm install -g github:jonathan-s/paperless-axi
@@ -36,7 +36,7 @@ From a clone, for development:
 
 ```sh
 git clone https://github.com/jonathan-s/paperless-axi.git
-cd paperless-axi && npm install && npm run build && npm link
+cd paperless-axi && npm install && npm run build && npm link   # rebuilds dist/ before linking
 ```
 
 The examples below use the short `paperless-axi` binary; substitute `npx -y github:jonathan-s/paperless-axi` when it is not installed globally.
